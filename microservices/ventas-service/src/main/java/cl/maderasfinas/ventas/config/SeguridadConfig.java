@@ -132,12 +132,14 @@ public class SeguridadConfig {
                     "/swagger-ui.html",
                     "/h2-console/**"
                 ).permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/v1/orders", "/api/v1/orders/**")
+                .requestMatchers(HttpMethod.GET, "/api/v1/orders")
                     .hasAnyRole("ADMIN", "VENDEDOR")
+                .requestMatchers(HttpMethod.GET, "/api/v1/orders/**")
+                    .hasAnyRole("ADMIN", "VENDEDOR", "CLIENTE")
                 .requestMatchers(HttpMethod.POST, "/api/v1/orders")
-                    .hasAnyRole("ADMIN", "VENDEDOR")
+                    .hasAnyRole("ADMIN", "VENDEDOR", "CLIENTE")
                 .requestMatchers(HttpMethod.PUT, "/api/v1/orders/*/status")
-                    .hasAnyRole("ADMIN", "VENDEDOR")
+                    .hasAnyRole("ADMIN", "VENDEDOR", "CLIENTE")
                 .requestMatchers(HttpMethod.DELETE, "/api/v1/orders/**")
                     .hasRole("ADMIN")
                 .anyRequest().authenticated()

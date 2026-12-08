@@ -35,7 +35,28 @@ public final class VentasDtos {
         @Size(max = 80) String region,
         @Size(max = 80) String comuna,
         @Size(max = 300) String indicaciones,
-        @NotEmpty @Size(max = 100) List<@Valid ArticuloRequest> articulos
+        @NotEmpty @Size(max = 100) List<@Valid ArticuloRequest> articulos,
+        @Valid PagoRequest pago
+    ) {
+        public VentaRequest(
+            String cliente,
+            String email,
+            String telefono,
+            String direccion,
+            String piso,
+            String region,
+            String comuna,
+            String indicaciones,
+            List<ArticuloRequest> articulos
+        ) {
+            this(cliente, email, telefono, direccion, piso, region, comuna, indicaciones, articulos, null);
+        }
+    }
+
+    public record PagoRequest(
+        @NotBlank @Size(max = 30) String estado,
+        @NotBlank @Size(max = 40) String metodo,
+        @Size(max = 160) String referencia
     ) {
     }
 
@@ -104,6 +125,7 @@ public final class VentasDtos {
         Long id,
         String estado,
         String metodo,
+        String referencia,
         BigDecimal monto,
         Instant creadoEn
     ) {
@@ -112,6 +134,7 @@ public final class VentasDtos {
                 pago.getId(),
                 pago.getEstado(),
                 pago.getMetodo(),
+                pago.getReferencia(),
                 pago.getMonto(),
                 pago.getCreadoEn()
             );

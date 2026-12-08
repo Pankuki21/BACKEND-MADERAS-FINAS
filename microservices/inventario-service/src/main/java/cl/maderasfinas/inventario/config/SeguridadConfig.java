@@ -149,6 +149,11 @@ public class SeguridadConfig {
                 ).permitAll()
 
                 .requestMatchers(
+                    HttpMethod.POST,
+                    "/api/v1/inventory/movements"
+                ).permitAll()
+
+                .requestMatchers(
                     "/api/v1/inventory/movements/**"
                 ).hasRole("ADMIN")
 

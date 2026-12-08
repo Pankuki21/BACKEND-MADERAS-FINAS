@@ -30,6 +30,9 @@ public class MovimientoInventario {
     @Column(length = 250)
     private String motivo;
 
+    @Column(length = 120, unique = true)
+    private String referencia;
+
     @Column(nullable = false)
     private Instant fechaMovimiento;
 
@@ -44,12 +47,25 @@ public class MovimientoInventario {
         int stockPosterior,
         String motivo
     ) {
+        this(codigoProducto, tipo, cantidad, stockAnterior, stockPosterior, motivo, null);
+    }
+
+    public MovimientoInventario(
+        String codigoProducto,
+        TipoMovimiento tipo,
+        int cantidad,
+        int stockAnterior,
+        int stockPosterior,
+        String motivo,
+        String referencia
+    ) {
         this.codigoProducto = limpiar(codigoProducto);
         this.tipo = tipo;
         this.cantidad = cantidad;
         this.stockAnterior = stockAnterior;
         this.stockPosterior = stockPosterior;
         this.motivo = limpiar(motivo);
+        this.referencia = limpiar(referencia);
         this.fechaMovimiento = Instant.now();
     }
 
@@ -79,6 +95,10 @@ public class MovimientoInventario {
 
     public String getMotivo() {
         return motivo;
+    }
+
+    public String getReferencia() {
+        return referencia;
     }
 
     public Instant getFechaMovimiento() {

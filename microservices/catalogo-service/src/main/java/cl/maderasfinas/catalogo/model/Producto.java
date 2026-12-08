@@ -107,6 +107,10 @@ public class Producto {
         return imagen;
     }
 
+    public void actualizarStock(int stock) {
+        this.stock = stock;
+    }
+
     public void actualizar(
         Producto nuevo,
         Categoria nuevaCategoria

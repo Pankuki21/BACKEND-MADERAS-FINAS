@@ -5,6 +5,9 @@ import cl.maderasfinas.inventario.dto.MovimientoResponse;
 import cl.maderasfinas.inventario.service.MovimientoInventarioService;
 import jakarta.validation.Valid;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -14,11 +17,14 @@ import org.springframework.web.bind.annotation.*;
 public class MovimientoInventarioController {
 
     private final MovimientoInventarioService movimientoService;
+    private final String claveServicios;
 
     public MovimientoInventarioController(
-        MovimientoInventarioService movimientoService
+        MovimientoInventarioService movimientoService,
+        @Value("${app.servicios.clave}") String claveServicios
     ) {
         this.movimientoService = movimientoService;
+        this.claveServicios = claveServicios;
     }
 
     @GetMapping
@@ -47,8 +53,25 @@ public class MovimientoInventarioController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public MovimientoResponse create(
-        @Valid @RequestBody MovimientoRequest request
+        @Valid @RequestBody MovimientoRequest request,
+        Authentication authentication,
+        @RequestHeader(value = "X-Internal-Key", required = false) String claveInterna
     ) {
+        boolean esAdmin = authentication != null
+            && authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch("ROLE_ADMIN"::equals);
+        boolean servicioAutorizado = claveServicios.equals(claveInterna)
+            && request.referencia() != null
+            && !request.referencia().isBlank()
+            && (request.tipo() == cl.maderasfinas.inventario.model.TipoMovimiento.SALIDA
+                || request.tipo() == cl.maderasfinas.inventario.model.TipoMovimiento.ENTRADA);
+        if (!esAdmin && !servicioAutorizado) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                HttpStatus.FORBIDDEN,
+                "Solo administración o un servicio autorizado puede registrar movimientos"
+            );
+        }
         return MovimientoResponse.desde(
             movimientoService.create(request)
         );

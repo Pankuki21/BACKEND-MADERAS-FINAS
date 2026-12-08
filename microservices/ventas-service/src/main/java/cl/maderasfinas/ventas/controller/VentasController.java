@@ -42,8 +42,19 @@ public class VentasController {
     }
 
     @GetMapping("/orders/{id}")
-    public VentaResponse buscarVenta(@PathVariable String id) {
-        return VentaResponse.desde(service.buscarVenta(limpiarId(id)));
+    public VentaResponse buscarVenta(
+        @PathVariable String id,
+        Authentication authentication
+    ) {
+        var venta = service.buscarVenta(limpiarId(id));
+        if (tieneRol(authentication, "ROLE_CLIENTE")
+            && !venta.getEmail().equalsIgnoreCase(authentication.getName())) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                HttpStatus.FORBIDDEN,
+                "Solo puedes consultar tus propias ventas"
+            );
+        }
+        return VentaResponse.desde(venta);
     }
 
     @PostMapping("/orders")
@@ -75,8 +86,24 @@ public class VentasController {
     @PutMapping("/orders/{id}/status")
     public VentaResponse actualizarEstado(
         @PathVariable String id,
-        @Valid @RequestBody EstadoRequest request
+        @Valid @RequestBody EstadoRequest request,
+        Authentication authentication
     ) {
+        if (tieneRol(authentication, "ROLE_CLIENTE")
+            && !"En preparación".equalsIgnoreCase(request.estado().trim())) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                HttpStatus.FORBIDDEN,
+                "El cliente no puede modificar el estado de la venta"
+            );
+        }
+        var venta = service.buscarVenta(limpiarId(id));
+        if (tieneRol(authentication, "ROLE_CLIENTE")
+            && !venta.getEmail().equalsIgnoreCase(authentication.getName())) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                HttpStatus.FORBIDDEN,
+                "Solo puedes modificar tus propias ventas"
+            );
+        }
         return VentaResponse.desde(
             service.actualizarEstado(limpiarId(id), request.estado())
         );

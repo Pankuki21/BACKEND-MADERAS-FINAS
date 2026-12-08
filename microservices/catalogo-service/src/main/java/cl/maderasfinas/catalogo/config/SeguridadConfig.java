@@ -147,6 +147,8 @@ public class SeguridadConfig {
                     "/api/v1/categories/**"
                 ).permitAll()
 
+                .requestMatchers("/api/v1/internal/**").permitAll()
+
                 .requestMatchers(
                     "/v3/api-docs/**",
                     "/swagger-ui/**",

@@ -10,4 +10,6 @@ public interface DespachoRepository extends JpaRepository<Despacho, Long> {
     List<Despacho> findAllByOrderByCreadoEnDesc();
 
     Optional<Despacho> findByVentaId(String ventaId);
+
+    List<Despacho> findAllByEmailIgnoreCaseOrderByCreadoEnDesc(String email);
 }

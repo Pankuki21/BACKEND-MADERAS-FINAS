@@ -1,17 +1,17 @@
 # Maderas Finas Gateway
 
-API Gateway Spring Cloud Gateway Server WebFlux. Spring Boot 4.0.1, Spring Cloud 2025.1.5, Java 21.
+El Gateway concentra las rutas públicas de la tienda en el puerto `8080`. El frontend solicita sus API a través de `/maderas-finas-api/api/v1/` y usa únicamente las máscaras públicas configuradas aquí:
 
-## Alias de la API
+| Máscara pública | Función |
+| --- | --- |
+| `q7m4` | acceso y cuentas |
+| `x2k8` | productos y categorías |
+| `v9c3` | existencias y movimientos |
+| `b4n6` | proveedores y compras |
+| `r5d1` | carrito, ventas y pagos |
+| `t8p2` | despachos y devoluciones |
+| `z3h7` | reportes e historial |
 
-El identificador de ruta y prefijo público es `maderas-finas-api`.
+Los nombres internos permanecen en las rutas de cada servicio; solo el Gateway define la máscara pública y la traducción al destino. El Swagger público del Gateway está en `/swagger-ui.html`. Sus documentos por servicio se publican en `/maderas-finas-api/docs/{máscara}` y adaptan las rutas para ejecutar las operaciones a través de las máscaras.
 
-- Request del frontend: `/maderas-finas-api/api/v1/...`
-- Prefijo configurado en Gateway: `/maderas-finas-api/**`
-- `StripPrefix=1` transforma la ruta a `/api/v1/...`
-- Backend interno por defecto: `http://127.0.0.1:8081`
-- Gateway escucha en `8080`, el puerto permitido desde Frontend EC2.
-
-Swagger se conserva detrás del gateway en `/swagger-ui.html` y `/v3/api-docs`.
-
-Configura `BACKEND_URI` si el servicio de negocio cambia de host o puerto. No expongas el puerto 8081 a Internet.
+Cada servicio usa H2 local según su propia configuración. Los destinos del Gateway se pueden cambiar mediante `USUARIOS_URI`, `CATALOGO_URI`, `INVENTARIO_URI`, `COMPRAS_URI`, `VENTAS_URI`, `RETURNS_URI` y `REPORTS_URI`.

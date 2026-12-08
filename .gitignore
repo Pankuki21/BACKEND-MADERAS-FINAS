@@ -17,6 +17,9 @@
 *.mv.db
 *.trace.db
 
+# Procesos y registros locales del iniciador de la tienda
+/.runtime/
+
 # Archivos del sistema
 .DS_Store
 Thumbs.db

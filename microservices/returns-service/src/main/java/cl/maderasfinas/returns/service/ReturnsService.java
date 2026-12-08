@@ -243,6 +243,20 @@ public class ReturnsService {
     }
 
     @Transactional(readOnly = true)
+    public List<DespachoDto.Respuesta> obtenerDespachosDeCliente(String email) {
+        if (email == null || email.isBlank()) {
+            throw new ResponseStatusException(
+                HttpStatus.UNAUTHORIZED,
+                "No se pudo identificar al cliente"
+            );
+        }
+        return despachos.findAllByEmailIgnoreCaseOrderByCreadoEnDesc(email.trim())
+            .stream()
+            .map(this::respuestaDespacho)
+            .toList();
+    }
+
+    @Transactional(readOnly = true)
     public DespachoDto.Respuesta obtenerDespacho(Long id) {
         return respuestaDespacho(buscarDespacho(id));
     }

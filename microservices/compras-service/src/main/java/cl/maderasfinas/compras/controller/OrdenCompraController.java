@@ -56,6 +56,11 @@ public class OrdenCompraController {
         );
     }
 
+    @PutMapping("/{id}/receipt")
+    public OrdenCompraResponse recibir(@PathVariable Long id) {
+        return OrdenCompraResponse.desde(ordenCompraService.recibir(id));
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {

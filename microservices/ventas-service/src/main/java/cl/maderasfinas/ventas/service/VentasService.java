@@ -3,6 +3,7 @@ package cl.maderasfinas.ventas.service;
 import cl.maderasfinas.ventas.dto.VentasDtos.ArticuloRequest;
 import cl.maderasfinas.ventas.dto.VentasDtos.CarritoArticuloRequest;
 import cl.maderasfinas.ventas.dto.VentasDtos.CarritoRequest;
+import cl.maderasfinas.ventas.dto.VentasDtos.PagoRequest;
 import cl.maderasfinas.ventas.dto.VentasDtos.VentaRequest;
 import cl.maderasfinas.ventas.model.Carrito;
 import cl.maderasfinas.ventas.model.DetalleVenta;
@@ -14,8 +15,11 @@ import cl.maderasfinas.ventas.repository.VentaRepository;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
@@ -28,12 +32,16 @@ public class VentasService {
     private final VentaRepository ventas;
     private final PagoRepository pagos;
     private final RestClient catalogoClient;
+    private final RestClient inventarioClient;
+    private final String claveServicios;
 
     public VentasService(
         CarritoRepository carritos,
         VentaRepository ventas,
         PagoRepository pagos,
-        @Value("${app.catalogo.base-url}") String catalogoBaseUrl
+        @Value("${app.catalogo.base-url}") String catalogoBaseUrl,
+        @Value("${app.inventario.base-url}") String inventarioBaseUrl,
+        @Value("${app.servicios.clave}") String claveServicios
     ) {
         this.carritos = carritos;
         this.ventas = ventas;
@@ -41,6 +49,10 @@ public class VentasService {
         this.catalogoClient = RestClient.builder()
             .baseUrl(catalogoBaseUrl)
             .build();
+        this.inventarioClient = RestClient.builder()
+            .baseUrl(inventarioBaseUrl)
+            .build();
+        this.claveServicios = claveServicios;
     }
 
     @Transactional(readOnly = true)
@@ -76,11 +88,14 @@ public class VentasService {
             limpiar(request.indicaciones())
         );
 
+        Map<String, Integer> cantidades = new LinkedHashMap<>();
         for (ArticuloRequest articulo : request.articulos()) {
             String codigo = articulo.codigo().trim().toUpperCase(Locale.ROOT);
             ProductoCatalogo producto = buscarProductoEnCatalogo(codigo);
+            int totalCodigo = cantidades.getOrDefault(codigo, 0) + articulo.cantidad();
+            cantidades.put(codigo, totalCodigo);
 
-            if (articulo.cantidad() > producto.stock()) {
+            if (totalCodigo > producto.stock()) {
                 throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Stock insuficiente para el producto " + codigo
@@ -95,8 +110,99 @@ public class VentasService {
             ));
         }
 
-        venta.asignarPago(new Pago(venta.getTotal()));
-        return ventas.saveAndFlush(venta);
+        PagoRequest resultadoPago = request.pago();
+        String estadoPago = resultadoPago == null
+            ? "APROBADO"
+            : resultadoPago.estado().trim().toUpperCase(Locale.ROOT);
+        String metodoPago = resultadoPago == null
+            ? "SIMULADO"
+            : resultadoPago.metodo().trim().toUpperCase(Locale.ROOT);
+
+        if (!List.of("APROBADO", "RECHAZADO").contains(estadoPago)
+            || !"SIMULADO".equals(metodoPago)) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "El resultado o método de pago no es válido"
+            );
+        }
+
+        if ("RECHAZADO".equals(estadoPago)) {
+            venta.setEstado("Anulado");
+            venta.asignarPago(new Pago(
+                estadoPago,
+                metodoPago,
+                venta.getTotal(),
+                resultadoPago == null ? null : limpiar(resultadoPago.referencia())
+            ));
+            return ventas.saveAndFlush(venta);
+        }
+
+        venta.asignarPago(new Pago(
+            estadoPago,
+            metodoPago,
+            venta.getTotal(),
+            resultadoPago == null ? null : limpiar(resultadoPago.referencia())
+        ));
+        Venta guardada = ventas.saveAndFlush(venta);
+        Map<String, Integer> descontadas = new LinkedHashMap<>();
+        try {
+            for (Map.Entry<String, Integer> articulo : cantidades.entrySet()) {
+                registrarMovimiento(
+                    articulo.getKey(),
+                    "SALIDA",
+                    articulo.getValue(),
+                    "Venta PED-" + guardada.getId(),
+                    "VENTA-PED-" + guardada.getId() + "-" + articulo.getKey()
+                );
+                descontadas.put(articulo.getKey(), articulo.getValue());
+            }
+        } catch (RuntimeException error) {
+            descontadas.forEach((codigo, cantidad) -> {
+                try {
+                    registrarMovimiento(
+                        codigo,
+                        "ENTRADA",
+                        cantidad,
+                        "Reversión de venta PED-" + guardada.getId(),
+                        "REV-VENTA-PED-" + guardada.getId() + "-" + codigo
+                    );
+                } catch (RuntimeException errorReversion) {
+                    error.addSuppressed(errorReversion);
+                }
+            });
+            throw error;
+        }
+        return guardada;
+    }
+
+    private void registrarMovimiento(
+        String codigo,
+        String tipo,
+        int cantidad,
+        String motivo,
+        String referencia
+    ) {
+        try {
+            inventarioClient.post()
+                .uri("/api/v1/inventory/movements")
+                .header("X-Internal-Key", claveServicios)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of(
+                    "codigoProducto", codigo,
+                    "tipo", tipo,
+                    "cantidad", cantidad,
+                    "motivo", motivo,
+                    "referencia", referencia
+                ))
+                .retrieve()
+                .toBodilessEntity();
+        } catch (Exception error) {
+            throw new ResponseStatusException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "No fue posible actualizar el inventario para " + codigo,
+                error
+            );
+        }
     }
 
     @Transactional

@@ -133,6 +133,19 @@ public class ProductoService {
         }
     }
 
+    @Transactional
+    public void actualizarStockInterno(String codigo, int stock) {
+        if (stock < 0) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "El stock no puede ser negativo"
+            );
+        }
+        Producto producto = byCode(codigo);
+        producto.actualizarStock(stock);
+        productos.saveAndFlush(producto);
+    }
+
     private Categoria buscarCategoria(String nombre) {
         return categorias.findByNombreIgnoreCase(limpiar(nombre))
             .filter(Categoria::isActiva)

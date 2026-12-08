@@ -114,6 +114,10 @@ public class OrdenCompra {
         recalcularTotal();
     }
 
+    public void marcarRecibida() {
+        estado = EstadoCompra.RECIBIDA;
+    }
+
     private void recalcularTotal() {
         total = detalles.stream()
             .map(DetalleCompra::getSubtotal)

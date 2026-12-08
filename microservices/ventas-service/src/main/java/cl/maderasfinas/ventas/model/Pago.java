@@ -30,6 +30,9 @@ public class Pago {
     @Column(nullable = false, length = 40)
     private String metodo = "SIMULADO";
 
+    @Column(length = 160)
+    private String referencia;
+
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal monto;
 
@@ -40,7 +43,18 @@ public class Pago {
     }
 
     public Pago(BigDecimal monto) {
+        this("APROBADO", "SIMULADO", monto);
+    }
+
+    public Pago(String estado, String metodo, BigDecimal monto) {
+        this(estado, metodo, monto, null);
+    }
+
+    public Pago(String estado, String metodo, BigDecimal monto, String referencia) {
+        this.estado = estado;
+        this.metodo = metodo;
         this.monto = monto;
+        this.referencia = referencia;
     }
 
     public void setVenta(Venta venta) {
@@ -57,6 +71,10 @@ public class Pago {
 
     public String getMetodo() {
         return metodo;
+    }
+
+    public String getReferencia() {
+        return referencia;
     }
 
     public BigDecimal getMonto() {

@@ -69,6 +69,13 @@ public class ReturnsController {
         return service.obtenerDespachos();
     }
 
+    @GetMapping("/shipments/mine")
+    public List<DespachoDto.Respuesta> obtenerMisDespachos(
+        Authentication authentication
+    ) {
+        return service.obtenerDespachosDeCliente(authentication.getName());
+    }
+
     @GetMapping("/shipments/{id}")
     public DespachoDto.Respuesta obtenerDespacho(
         @PathVariable String id

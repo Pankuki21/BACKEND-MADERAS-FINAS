@@ -2,6 +2,7 @@ package cl.maderasfinas.compras.service;
 
 import cl.maderasfinas.compras.dto.DetalleCompraRequest;
 import cl.maderasfinas.compras.dto.OrdenCompraRequest;
+import cl.maderasfinas.compras.client.InventarioClient;
 import cl.maderasfinas.compras.model.DetalleCompra;
 import cl.maderasfinas.compras.model.EstadoCompra;
 import cl.maderasfinas.compras.model.OrdenCompra;
@@ -11,6 +12,7 @@ import cl.maderasfinas.compras.repository.ProveedorRepository;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -20,13 +22,24 @@ public class OrdenCompraService {
 
     private final OrdenCompraRepository ordenes;
     private final ProveedorRepository proveedores;
+    private final InventarioClient inventario;
+
+    @Autowired
+    public OrdenCompraService(
+        OrdenCompraRepository ordenes,
+        ProveedorRepository proveedores,
+        InventarioClient inventario
+    ) {
+        this.ordenes = ordenes;
+        this.proveedores = proveedores;
+        this.inventario = inventario;
+    }
 
     public OrdenCompraService(
         OrdenCompraRepository ordenes,
         ProveedorRepository proveedores
     ) {
-        this.ordenes = ordenes;
-        this.proveedores = proveedores;
+        this(ordenes, proveedores, null);
     }
 
     @Transactional(readOnly = true)
@@ -115,6 +128,49 @@ public class OrdenCompraService {
 
         ordenes.delete(orden);
         ordenes.flush();
+    }
+
+    @Transactional
+    public OrdenCompra recibir(Long id) {
+        OrdenCompra orden = byId(id);
+        if (orden.getEstado() == EstadoCompra.RECIBIDA) {
+            return orden;
+        }
+        if (orden.getEstado() == EstadoCompra.ANULADA) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "No se puede recibir una orden anulada"
+            );
+        }
+
+        java.util.Map<String, Integer> cantidades = new java.util.LinkedHashMap<>();
+        orden.getDetalles().forEach(detalle -> cantidades.merge(
+            limpiar(detalle.getCodigoProducto()).toUpperCase(java.util.Locale.ROOT),
+            detalle.getCantidad(),
+            Integer::sum
+        ));
+        try {
+            for (var detalle : cantidades.entrySet()) {
+                String codigo = detalle.getKey();
+                String referencia = "COMPRA-OC-" + id + "-" + codigo;
+                inventario.registrarMovimiento(
+                    codigo,
+                    "ENTRADA",
+                    detalle.getValue(),
+                    "Recepción orden " + orden.getNumero(),
+                    referencia
+                );
+            }
+        } catch (RuntimeException error) {
+            throw new ResponseStatusException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "La recepción quedó parcial. Puede reintentarse sin duplicar entradas",
+                error
+            );
+        }
+
+        orden.marcarRecibida();
+        return ordenes.saveAndFlush(orden);
     }
 
     private Proveedor buscarProveedor(Long proveedorId) {
