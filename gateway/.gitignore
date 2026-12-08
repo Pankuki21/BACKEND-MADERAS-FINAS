@@ -1,0 +1,15 @@
+# Artefactos de compilación
+**/target/
+
+# Archivos de ejecución locales
+*.log
+*.pid
+
+# Entorno y secretos
+.env
+.env.*
+!.env.example
+
+# Configuración de IDE
+.idea/
+.vscode/

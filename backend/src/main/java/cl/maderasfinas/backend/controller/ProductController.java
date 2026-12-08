@@ -1,0 +1,5 @@
+package cl.maderasfinas.backend.controller;
+import cl.maderasfinas.backend.model.Product;
+import cl.maderasfinas.backend.service.ProductService;
+import jakarta.validation.Valid;import org.springframework.http.HttpStatus;import org.springframework.web.bind.annotation.*;import java.util.List;
+@RestController @RequestMapping("/api/v1/products") public class ProductController {private final ProductService service;public ProductController(ProductService s){service=s;}@GetMapping public List<Product> all(){return service.all();}@GetMapping("/{codigo}") public Product byCode(@PathVariable String codigo){return service.byCode(codigo);}@PostMapping @ResponseStatus(HttpStatus.CREATED) public Product create(@Valid @RequestBody Product p){return service.create(p);}@PutMapping("/{codigo}") public Product update(@PathVariable String codigo,@Valid @RequestBody Product p){return service.update(codigo,p);}@DeleteMapping("/{codigo}") @ResponseStatus(HttpStatus.NO_CONTENT) public void delete(@PathVariable String codigo){service.delete(codigo);}}

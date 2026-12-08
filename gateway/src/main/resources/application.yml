@@ -1,0 +1,85 @@
+spring:
+  application:
+    name: maderas-finas-gateway
+
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: maderas-finas-reportes
+              order: -20
+              uri: ${REPORTS_URI:http://127.0.0.1:8082}
+              predicates:
+                - Path=/maderas-finas-api/api/v1/reports/**
+              filters:
+                - StripPrefix=1
+
+            - id: maderas-finas-reportes-docs
+              order: -20
+              uri: ${REPORTS_URI:http://127.0.0.1:8082}
+              predicates:
+                - Path=/maderas-finas-api/docs/reports
+              filters:
+                - SetPath=/v3/api-docs
+
+            - id: maderas-finas-devoluciones-despachos
+              order: -20
+              uri: ${RETURNS_URI:http://127.0.0.1:8083}
+              predicates:
+                - Path=/maderas-finas-api/api/v1/returns,/maderas-finas-api/api/v1/returns/**,/maderas-finas-api/api/v1/shipments,/maderas-finas-api/api/v1/shipments/**
+              filters:
+                - StripPrefix=1
+
+            - id: maderas-finas-devoluciones-docs
+              order: -20
+              uri: ${RETURNS_URI:http://127.0.0.1:8083}
+              predicates:
+                - Path=/maderas-finas-api/docs/returns
+              filters:
+                - SetPath=/v3/api-docs
+
+            - id: maderas-finas-ventas
+              order: -20
+              uri: ${VENTAS_URI:http://127.0.0.1:8088}
+              predicates:
+                - Path=/maderas-finas-api/api/v1/cart,/maderas-finas-api/api/v1/cart/**,/maderas-finas-api/api/v1/orders,/maderas-finas-api/api/v1/orders/**,/maderas-finas-api/api/v1/payments/**
+              filters:
+                - StripPrefix=1
+
+            - id: maderas-finas-catalogo
+              order: -20
+              uri: ${CATALOGO_URI:http://127.0.0.1:8085}
+              predicates:
+                - Path=/maderas-finas-api/api/v1/products,/maderas-finas-api/api/v1/products/**,/maderas-finas-api/api/v1/categories,/maderas-finas-api/api/v1/categories/**
+              filters:
+                - StripPrefix=1
+
+            - id: maderas-finas-usuarios
+              order: -20
+              uri: ${USUARIOS_URI:http://127.0.0.1:8084}
+              predicates:
+                - Path=/maderas-finas-api/api/v1/auth/**,/maderas-finas-api/api/v1/users/**
+              filters:
+                - StripPrefix=1
+
+            - id: maderas-finas-backend
+              uri: ${BACKEND_URI:http://127.0.0.1:8081}
+              predicates:
+                - Path=/maderas-finas-api/v3/api-docs/**,/maderas-finas-api/swagger-ui.html,/maderas-finas-api/swagger-ui/**
+              filters:
+                - StripPrefix=1
+
+            - id: maderas-finas-swagger
+              uri: ${BACKEND_URI:http://127.0.0.1:8081}
+              predicates:
+                - Path=/swagger-ui.html,/swagger-ui/**,/v3/api-docs/**
+
+server:
+  port: ${GATEWAY_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

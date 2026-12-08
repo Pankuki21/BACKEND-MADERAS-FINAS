@@ -1,0 +1,710 @@
+name: Maderas Finas - Integration CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'backend/**'
+      - 'gateway/**'
+      - 'microservices/reports-service/**'
+      - 'microservices/returns-service/**'
+      - '.github/workflows/integration-ci.yml'
+
+  pull_request:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+
+  integration-testing:
+
+    name: Integracion real de microservicios
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 30
+
+    steps:
+
+      - name: Descargar repositorio
+        uses: actions/checkout@v6
+
+      - name: Configurar Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'maven'
+          cache-dependency-path: |
+            backend/pom.xml
+            gateway/pom.xml
+            microservices/reports-service/pom.xml
+            microservices/returns-service/pom.xml
+
+      - name: Compilar backend principal
+        run: |
+          mvn -B -ntp -f backend/pom.xml \
+            clean package -Dmaven.test.skip=true
+
+      - name: Compilar Reports Service
+        run: |
+          mvn -B -ntp \
+            -f microservices/reports-service/pom.xml \
+            clean package -Dmaven.test.skip=true
+
+      - name: Compilar Returns Service
+        run: |
+          mvn -B -ntp \
+            -f microservices/returns-service/pom.xml \
+            clean package -Dmaven.test.skip=true
+
+      - name: Compilar API Gateway
+        run: |
+          mvn -B -ntp -f gateway/pom.xml \
+            clean package -Dmaven.test.skip=true
+
+      - name: Ejecutar pruebas de integracion
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p integration-results
+
+          TEMP_DIR=$(mktemp -d)
+
+          export APP_JWT_SECRET_BASE64=$(openssl rand -base64 48)
+          export BOOTSTRAP_ADMIN_EMAIL=admin@integration.test
+          export BOOTSTRAP_ADMIN_PASSWORD=$(openssl rand -hex 16)
+          export BOOTSTRAP_SELLER_EMAIL=vendedor@integration.test
+          export BOOTSTRAP_SELLER_PASSWORD=$(openssl rand -hex 16)
+
+          export DB_URL="jdbc:h2:file:${TEMP_DIR}/maderasfinas;MODE=MySQL;DATABASE_TO_LOWER=TRUE"
+
+          export DB_USERNAME=sa
+          export DB_PASSWORD=""
+          export DB_DRIVER=org.h2.Driver
+          export DDL_AUTO=create-drop
+          export COOKIE_SECURE=false
+
+          export BACKEND_PORT=8081
+          export GATEWAY_PORT=8080
+          export REPORTS_PORT=8082
+          export RETURNS_PORT=8083
+
+          export BACKEND_URI=http://127.0.0.1:8081
+          export REPORTS_URI=http://127.0.0.1:8082
+          export RETURNS_URI=http://127.0.0.1:8083
+
+          BASE=http://127.0.0.1:8080/maderas-finas-api
+          API="${BASE}/api/v1"
+
+          limpiar() {
+            kill ${BACKEND_PID:-} ${REPORTS_PID:-} ${RETURNS_PID:-} ${GATEWAY_PID:-} 2>/dev/null || true
+            wait ${BACKEND_PID:-} ${REPORTS_PID:-} ${RETURNS_PID:-} ${GATEWAY_PID:-} 2>/dev/null || true
+            rm -rf "$TEMP_DIR"
+          }
+
+          trap limpiar EXIT
+
+          # INICIAR BACKEND
+
+          java -jar backend/target/maderas-finas-backend-0.0.1-SNAPSHOT.jar \
+            > integration-results/backend.log 2>&1 &
+
+          BACKEND_PID=$!
+
+          # INICIAR REPORTS SERVICE
+
+          java -jar microservices/reports-service/target/reports-service-1.0.0.jar \
+            > integration-results/reports.log 2>&1 &
+
+          REPORTS_PID=$!
+
+          # INICIAR RETURNS SERVICE
+
+          java -jar microservices/returns-service/target/returns-service-1.0.0.jar \
+            > integration-results/returns.log 2>&1 &
+
+          RETURNS_PID=$!
+
+          # INICIAR API GATEWAY
+
+          java -jar gateway/target/maderas-finas-gateway-0.0.1-SNAPSHOT.jar \
+            > integration-results/gateway.log 2>&1 &
+
+          GATEWAY_PID=$!
+
+          esperar() {
+
+            local url="$1"
+
+            for intento in $(seq 1 60); do
+
+              if curl -fsS --max-time 5 "$url" \
+                > /dev/null 2>&1; then
+
+                return 0
+
+              fi
+
+              sleep 3
+
+            done
+
+            echo "Servicio no disponible: $url"
+
+            return 1
+          }
+
+          comprobar_estado() {
+
+            local esperado="$1"
+
+            shift
+
+            local obtenido
+
+            obtenido=$(curl -sS --max-time 30 \
+              -o /dev/null \
+              -w '%{http_code}' \
+              "$@")
+
+            if [ "$obtenido" != "$esperado" ]; then
+
+              echo "HTTP esperado: $esperado"
+              echo "HTTP obtenido: $obtenido"
+
+              return 1
+
+            fi
+          }
+
+          admin() {
+
+            curl -fsS --max-time 30 \
+              -b "$TEMP_DIR/admin.cookies" \
+              "$@"
+
+          }
+
+          registrar_devolucion() {
+
+            local clave="$1"
+            local archivo="$2"
+            local destino="$3"
+            local obtenido
+
+            obtenido=$(curl -sS --max-time 30 \
+              -b "$TEMP_DIR/admin.cookies" \
+              -H 'Content-Type: application/json' \
+              -H "Idempotency-Key: ${clave}" \
+              -X POST "${API}/returns" \
+              --data-binary "@${archivo}" \
+              -o "$destino" \
+              -w '%{http_code}')
+
+            if [ "$obtenido" != "201" ]; then
+
+              echo "HTTP esperado: 201"
+              echo "HTTP obtenido: $obtenido"
+
+              cat "$destino"
+
+              return 1
+
+            fi
+
+          }
+
+          esperar "${API}/products/PR001"
+          esperar "${BASE}/docs/reports"
+          esperar "${BASE}/docs/returns"
+
+          # PRUEBA 1: PRODUCTO REAL
+
+          curl -fsS "${API}/products/PR001" \
+            > integration-results/producto.json
+
+          jq -e '
+            .codigo == "PR001" and
+            .precio == 250000 and
+            .stock == 25
+          ' integration-results/producto.json
+
+          echo "OK 1: Producto real obtenido"
+
+          # PRUEBA 2: LOGIN ADMINISTRADOR
+
+          jq -n \
+            --arg email "$BOOTSTRAP_ADMIN_EMAIL" \
+            --arg password "$BOOTSTRAP_ADMIN_PASSWORD" \
+            '{email: $email, password: $password}' \
+            > "$TEMP_DIR/admin-login.json"
+
+          curl -fsS \
+            -c "$TEMP_DIR/admin.cookies" \
+            -H 'Content-Type: application/json' \
+            -X POST "${API}/auth/login" \
+            --data-binary "@$TEMP_DIR/admin-login.json" \
+            > "$TEMP_DIR/admin-response.json"
+
+          jq -e '.usuario.tipo == "Admin"' \
+            "$TEMP_DIR/admin-response.json"
+
+          echo "OK 2: Administrador autenticado"
+
+          # PRUEBA 3: SESION JWT
+
+          admin "${API}/auth/me" \
+            > "$TEMP_DIR/session.json"
+
+          jq -e '.usuario.tipo == "Admin"' \
+            "$TEMP_DIR/session.json"
+
+          echo "OK 3: Sesion JWT valida"
+
+          # PRUEBA 4: BLOQUEAR VISITANTES
+
+          comprobar_estado 401 \
+            "${API}/reports/sales"
+
+          echo "OK 4: Visitante bloqueado"
+
+          # PRUEBA 5: LOGIN VENDEDOR
+
+          jq -n \
+            --arg email "$BOOTSTRAP_SELLER_EMAIL" \
+            --arg password "$BOOTSTRAP_SELLER_PASSWORD" \
+            '{email: $email, password: $password}' \
+            > "$TEMP_DIR/seller-login.json"
+
+          curl -fsS \
+            -c "$TEMP_DIR/seller.cookies" \
+            -H 'Content-Type: application/json' \
+            -X POST "${API}/auth/login" \
+            --data-binary "@$TEMP_DIR/seller-login.json" \
+            > "$TEMP_DIR/seller-response.json"
+
+          jq -e '.usuario.tipo == "Vendedor"' \
+            "$TEMP_DIR/seller-response.json"
+
+          echo "OK 5: Vendedor autenticado"
+
+          # PRUEBA 6: BLOQUEAR VENDEDOR EN REPORTES
+
+          comprobar_estado 403 \
+            -b "$TEMP_DIR/seller.cookies" \
+            "${API}/reports/sales"
+
+          echo "OK 6: Vendedor bloqueado"
+
+          # PRUEBA 7: CREAR PEDIDO REAL
+
+          admin \
+            -H 'Content-Type: application/json' \
+            -X POST "${API}/orders" \
+            -d '{
+              "cliente": "Cliente Integracion",
+              "email": "cliente@integration.test",
+              "telefono": "912345678",
+              "articulos": [
+                {
+                  "codigo": "PR001",
+                  "cantidad": 2
+                }
+              ]
+            }' \
+            > integration-results/pedido.json
+
+          jq -e '
+            .total == 500000 and
+            .estado == "Pendiente"
+          ' integration-results/pedido.json
+
+          echo "OK 7: Pedido registrado en H2"
+
+          # PRUEBA 8: DESCONTAR STOCK
+
+          curl -fsS "${API}/products/PR001" \
+            > integration-results/stock.json
+
+          jq -e '.stock == 23' \
+            integration-results/stock.json
+
+          echo "OK 8: Stock descontado correctamente"
+
+          # PRUEBA 9: ACTUALIZAR PEDIDO
+
+          PEDIDO=$(jq -r '.id' integration-results/pedido.json)
+
+          PEDIDO_ID=$(jq -r '.id | sub("^PED-"; "")' \
+            integration-results/pedido.json)
+
+          admin \
+            -H 'Content-Type: application/json' \
+            -X PATCH "${API}/orders/${PEDIDO_ID}/status" \
+            -d '{"estado":"Entregado"}' \
+            > integration-results/pedido-entregado.json
+
+          jq -e '.estado == "Entregado"' \
+            integration-results/pedido-entregado.json
+
+          echo "OK 9: Pedido entregado"
+
+          # RANGO DE FECHAS EN CHILE
+
+          DESDE=$(TZ=America/Santiago date -d yesterday +%F)
+          HASTA=$(TZ=America/Santiago date -d tomorrow +%F)
+
+          FILTROS="desde=${DESDE}&hasta=${HASTA}"
+
+          # PRUEBA 10: REPORTE COMPLETO
+
+          admin "${API}/reports/sales?${FILTROS}" \
+            > integration-results/reporte-ventas.json
+
+          jq -e '
+            .totalPedidos == 1 and
+            .pedidosEntregados == 1 and
+            .pedidosAnulados == 0 and
+            .unidadesVendidas == 2 and
+            .montoTotalPedidos == 500000 and
+            .montoEntregado == 500000 and
+            .ticketPromedio == 500000 and
+            .moneda == "CLP"
+          ' integration-results/reporte-ventas.json
+
+          echo "OK 10: Reporte de ventas consistente"
+
+          # PRUEBA 11: VENTAS DIARIAS
+
+          admin "${API}/reports/sales/daily?${FILTROS}" \
+            > integration-results/ventas-diarias.json
+
+          jq -e '
+            (map(.montoTotal) | add) == 500000 and
+            (map(.cantidadPedidos) | add) == 1
+          ' integration-results/ventas-diarias.json
+
+          echo "OK 11: Ventas diarias consistentes"
+
+          # PRUEBA 12: RANKING DE PRODUCTOS
+
+          admin "${API}/reports/sales/products?${FILTROS}" \
+            > integration-results/ranking-productos.json
+
+          jq -e '
+            .[0].codigo == "PR001" and
+            .[0].cantidadVendida == 2 and
+            .[0].montoTotal == 500000
+          ' integration-results/ranking-productos.json
+
+          echo "OK 12: Ranking consistente"
+
+          # PRUEBA 13: PEDIDOS POR ESTADO
+
+          admin "${API}/reports/sales/status?${FILTROS}" \
+            > integration-results/pedidos-estado.json
+
+          jq -e '
+            any(.[];
+
+              .estado == "Entregado" and
+              .cantidad == 1 and
+              .montoTotal == 500000
+
+            )
+          ' integration-results/pedidos-estado.json
+
+          echo "OK 13: Estados consistentes"
+
+          # PRUEBA 14: VALIDACION DE FECHAS
+
+          comprobar_estado 400 \
+            -b "$TEMP_DIR/admin.cookies" \
+            "${API}/reports/sales?desde=2026-12-20&hasta=2026-12-01"
+
+          echo "OK 14: Fechas invalidas rechazadas"
+
+          # PRUEBA 15: DOCUMENTACION REPORTES
+
+          curl -fsS "${BASE}/docs/reports" \
+            > integration-results/openapi-reports.json
+
+          jq -e '
+            .paths | has("/api/v1/reports/sales")
+          ' integration-results/openapi-reports.json
+
+          echo "OK 15: OpenAPI Reports disponible"
+
+          # PRUEBA 16: DOCUMENTACION DEVOLUCIONES
+
+          curl -fsS "${BASE}/docs/returns" \
+            > integration-results/openapi-returns.json
+
+          jq -e '
+            .paths["/api/v1/returns"] |
+            has("get") and has("post")
+          ' integration-results/openapi-returns.json
+
+          echo "OK 16: OpenAPI Returns disponible"
+
+          # PRUEBA 17: DEVOLUCIONES SIN SESION
+
+          comprobar_estado 401 \
+            "${API}/returns"
+
+          echo "OK 17: Visitantes bloqueados"
+
+          # PRUEBA 18: VENDEDOR SIN PERMISOS
+
+          comprobar_estado 403 \
+            -b "$TEMP_DIR/seller.cookies" \
+            "${API}/returns"
+
+          echo "OK 18: Vendedor no puede consultar devoluciones"
+
+          # PREPARAR DEVOLUCION PARCIAL
+
+          jq -n \
+            --arg pedido "$PEDIDO" \
+            '{
+              pedidoId: $pedido,
+              motivo: "Producto defectuoso",
+              articulos: [
+                {
+                  codigo: "PR001",
+                  cantidad: 1,
+                  reponerStock: true
+                }
+              ]
+            }' > "$TEMP_DIR/devolucion.json"
+
+          # PRUEBA 19: VENDEDOR NO PUEDE REGISTRAR
+
+          comprobar_estado 403 \
+            -b "$TEMP_DIR/seller.cookies" \
+            -H 'Content-Type: application/json' \
+            -H 'Idempotency-Key: seller-test-001' \
+            -X POST "${API}/returns" \
+            --data-binary "@$TEMP_DIR/devolucion.json"
+
+          echo "OK 19: Vendedor no puede registrar devoluciones"
+
+          # PRUEBA 20: BLOQUEAR RUTA INTERNA
+
+          comprobar_estado 404 \
+            -b "$TEMP_DIR/admin.cookies" \
+            "${API}/internal/returns"
+
+          echo "OK 20: Ruta interna no expuesta"
+
+          # PRUEBA 21: HISTORIAL VACIO
+
+          admin "${API}/returns" \
+            > integration-results/devoluciones-iniciales.json
+
+          jq -e 'length == 0' \
+            integration-results/devoluciones-iniciales.json
+
+          echo "OK 21: Historial inicialmente vacio"
+
+          # PRUEBA 22: RECHAZAR CANTIDAD CERO
+
+          jq '.articulos[0].cantidad = 0' \
+            "$TEMP_DIR/devolucion.json" \
+            > "$TEMP_DIR/cantidad-invalida.json"
+
+          comprobar_estado 400 \
+            -b "$TEMP_DIR/admin.cookies" \
+            -H 'Content-Type: application/json' \
+            -H 'Idempotency-Key: cantidad-invalida-001' \
+            -X POST "${API}/returns" \
+            --data-binary "@$TEMP_DIR/cantidad-invalida.json"
+
+          echo "OK 22: Cantidad invalida rechazada"
+
+          # PRUEBA 23: DEVOLUCION PARCIAL REAL
+
+          registrar_devolucion \
+            "devolucion-integracion-001" \
+            "$TEMP_DIR/devolucion.json" \
+            integration-results/devolucion-parcial.json
+
+          jq -e '
+            .estado == "Procesada" and
+            .tipoDevolucion == "Parcial" and
+            .totalUnidades == 1 and
+            .unidadesRepuestas == 1 and
+            .montoDevolucion == 250000 and
+            .moneda == "CLP"
+          ' integration-results/devolucion-parcial.json
+
+          DEVOLUCION_ID=$(jq -r '.id' \
+            integration-results/devolucion-parcial.json)
+
+          echo "OK 23: Devolucion parcial registrada"
+
+          # PRUEBA 24: REPOSICION DE INVENTARIO
+
+          curl -fsS "${API}/products/PR001" \
+            > integration-results/stock-repuesto.json
+
+          jq -e '.stock == 24' \
+            integration-results/stock-repuesto.json
+
+          echo "OK 24: Inventario repuesto correctamente"
+
+          # PRUEBA 25: EVITAR DUPLICADOS
+
+          registrar_devolucion \
+            "devolucion-integracion-001" \
+            "$TEMP_DIR/devolucion.json" \
+            integration-results/devolucion-reintento.json
+
+          jq -e \
+            --arg id "$DEVOLUCION_ID" \
+            '.id == $id' \
+            integration-results/devolucion-reintento.json
+
+          curl -fsS "${API}/products/PR001" \
+            | jq -e '.stock == 24'
+
+          admin "${API}/returns?pedidoId=${PEDIDO}" \
+            | jq -e 'length == 1'
+
+          echo "OK 25: Idempotencia sin duplicar inventario"
+
+          # PRUEBA 26: MISMA CLAVE CON DATOS DISTINTOS
+
+          jq '.motivo = "Motivo diferente"' \
+            "$TEMP_DIR/devolucion.json" \
+            > "$TEMP_DIR/conflicto-clave.json"
+
+          comprobar_estado 409 \
+            -b "$TEMP_DIR/admin.cookies" \
+            -H 'Content-Type: application/json' \
+            -H 'Idempotency-Key: devolucion-integracion-001' \
+            -X POST "${API}/returns" \
+            --data-binary "@$TEMP_DIR/conflicto-clave.json"
+
+          echo "OK 26: Conflicto de idempotencia rechazado"
+
+          # PRUEBA 27: CANTIDAD SUPERIOR A LA DISPONIBLE
+
+          jq '.articulos[0].cantidad = 2' \
+            "$TEMP_DIR/devolucion.json" \
+            > "$TEMP_DIR/exceso.json"
+
+          comprobar_estado 409 \
+            -b "$TEMP_DIR/admin.cookies" \
+            -H 'Content-Type: application/json' \
+            -H 'Idempotency-Key: exceso-integracion-001' \
+            -X POST "${API}/returns" \
+            --data-binary "@$TEMP_DIR/exceso.json"
+
+          curl -fsS "${API}/products/PR001" \
+            | jq -e '.stock == 24'
+
+          echo "OK 27: Exceso de cantidad rechazado"
+
+          # PRUEBA 28: CONSULTAR DEVOLUCION
+
+          admin "${API}/returns/${DEVOLUCION_ID}" \
+            > integration-results/devolucion-detalle.json
+
+          jq -e \
+            --arg id "$DEVOLUCION_ID" \
+            '.id == $id and .totalUnidades == 1' \
+            integration-results/devolucion-detalle.json
+
+          echo "OK 28: Devolucion persistida y consultada"
+
+          # PRUEBA 29: COMPLETAR DEVOLUCION SIN REPONER STOCK
+
+          jq '
+            .motivo = "Producto danado" |
+            .articulos[0].reponerStock = false
+          ' "$TEMP_DIR/devolucion.json" \
+            > "$TEMP_DIR/devolucion-total.json"
+
+          registrar_devolucion \
+            "devolucion-integracion-002" \
+            "$TEMP_DIR/devolucion-total.json" \
+            integration-results/devolucion-total.json
+
+          jq -e '
+            .tipoDevolucion == "Total" and
+            .totalUnidades == 1 and
+            .unidadesRepuestas == 0 and
+            .montoDevolucion == 250000
+          ' integration-results/devolucion-total.json
+
+          echo "OK 29: Devolucion total acumulada registrada"
+
+          # PRUEBA 30: CONSISTENCIA DEL HISTORIAL
+
+          admin "${API}/returns?pedidoId=${PEDIDO}" \
+            > integration-results/historial-devoluciones.json
+
+          jq -e '
+            length == 2 and
+            (map(.totalUnidades) | add) == 2 and
+            (map(.unidadesRepuestas) | add) == 1 and
+            (map(.montoDevolucion) | add) == 500000
+          ' integration-results/historial-devoluciones.json
+
+          curl -fsS "${API}/products/PR001" \
+            > integration-results/stock-final.json
+
+          jq -e '.stock == 24' \
+            integration-results/stock-final.json
+
+          echo "OK 30: Historial e inventario consistentes"
+
+          # PRUEBA 31: IMPEDIR NUEVAS DEVOLUCIONES
+
+          comprobar_estado 409 \
+            -b "$TEMP_DIR/admin.cookies" \
+            -H 'Content-Type: application/json' \
+            -H 'Idempotency-Key: devolucion-integracion-003' \
+            -X POST "${API}/returns" \
+            --data-binary "@$TEMP_DIR/devolucion.json"
+
+          admin "${API}/returns?pedidoId=${PEDIDO}" \
+            | jq -e 'length == 2'
+
+          curl -fsS "${API}/products/PR001" \
+            | jq -e '.stock == 24'
+
+          echo "OK 31: Pedido completamente devuelto protegido"
+
+          # PRUEBA 32: VENDEDOR SOLO LECTURA
+
+          comprobar_estado 403 \
+            -b "$TEMP_DIR/seller.cookies" \
+            -H 'Content-Type: application/json' \
+            -X PATCH "${API}/orders/${PEDIDO_ID}/status" \
+            -d '{"estado":"Anulado"}'
+
+          echo "OK 32: Vendedor sin permisos de modificacion"
+          
+          echo "32 pruebas de integracion aprobadas" \
+            > integration-results/resultado.txt
+
+          echo "INTEGRACION EXITOSA"
+
+      - name: Publicar evidencias de integracion
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: evidencias-integracion-microservicios
+          path: integration-results/
+          retention-days: 30
+          if-no-files-found: warn

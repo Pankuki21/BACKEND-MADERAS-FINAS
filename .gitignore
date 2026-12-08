@@ -1,0 +1,22 @@
+
+# Dependencias instaladas localmente
+**/node_modules/
+
+# Resultados generados por pruebas y compilaciones
+**/coverage/
+**/dist/
+**/target/
+
+# Configuración local y secretos
+.env
+.env.*
+!.env.example
+
+# Bases de datos locales de desarrollo
+/backend/data/
+*.mv.db
+*.trace.db
+
+# Archivos del sistema
+.DS_Store
+Thumbs.db

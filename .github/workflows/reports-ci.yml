@@ -1,0 +1,105 @@
+name: Maderas Finas - Reports Service CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'microservices/reports-service/**'
+      - '.github/workflows/reports-ci.yml'
+
+  pull_request:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+
+  reports-testing:
+
+    name: Testing y compilacion Reports Service
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 20
+
+    defaults:
+      run:
+        working-directory: microservices/reports-service
+
+    steps:
+
+      # PASO 1: Descargar repositorio
+
+      - name: Descargar codigo fuente
+        uses: actions/checkout@v6
+
+      # PASO 2: Configurar Java 21
+
+      - name: Configurar Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'maven'
+          cache-dependency-path: microservices/reports-service/pom.xml
+
+      # PASO 3: Verificar entorno
+
+      - name: Verificar versiones
+        run: |
+          java -version
+          mvn --version
+
+      # PASO 4: Compilar y ejecutar pruebas
+
+      - name: Ejecutar JUnit y Mockito
+        run: |
+          mvn -B -ntp clean \
+            org.jacoco:jacoco-maven-plugin:0.8.14:prepare-agent \
+            verify -DfailIfNoTests=true
+
+      # PASO 5: Generar cobertura JaCoCo
+
+      - name: Generar informe JaCoCo
+        if: always() && hashFiles('microservices/reports-service/target/jacoco.exec') != ''
+        run: |
+          mvn -B -ntp \
+            org.jacoco:jacoco-maven-plugin:0.8.14:report
+
+      # PASO 6: Publicar resultados JUnit
+
+      - name: Publicar resultados de pruebas
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pruebas-reports-service
+          path: microservices/reports-service/target/surefire-reports/
+          retention-days: 30
+          if-no-files-found: warn
+
+      # PASO 7: Publicar cobertura
+
+      - name: Publicar cobertura JaCoCo
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cobertura-reports-service
+          path: microservices/reports-service/target/site/jacoco/
+          retention-days: 30
+          if-no-files-found: warn
+
+      # PASO 8: Publicar microservicio compilado
+
+      - name: Publicar microservicio JAR
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reports-service-jar
+          path: microservices/reports-service/target/*.jar
+          retention-days: 30
+          if-no-files-found: error
