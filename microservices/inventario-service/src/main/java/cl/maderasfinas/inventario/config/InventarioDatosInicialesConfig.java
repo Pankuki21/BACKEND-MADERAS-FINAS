@@ -22,7 +22,10 @@ public class InventarioDatosInicialesConfig {
                 new Inventario("PR003", 15, 3),
                 new Inventario("PR004", 30, 5),
                 new Inventario("PR005", 10, 5),
-                new Inventario("PR006", 8, 3)
+                new Inventario("PR006", 8, 3),
+                new Inventario("PR007", 7, 2),
+                new Inventario("PR008", 6, 2),
+                new Inventario("PR009", 9, 2)
             );
 
             for (Inventario inventario : iniciales) {

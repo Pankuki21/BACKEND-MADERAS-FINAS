@@ -27,6 +27,14 @@ public class ProductoController {
             .toList();
     }
 
+    @GetMapping("/offers")
+    public List<ProductoResponse> ofertas() {
+        return productoService.ofertas()
+            .stream()
+            .map(ProductoResponse::desde)
+            .toList();
+    }
+
     @GetMapping("/{codigo}")
     public ProductoResponse byCode(@PathVariable String codigo) {
         return ProductoResponse.desde(

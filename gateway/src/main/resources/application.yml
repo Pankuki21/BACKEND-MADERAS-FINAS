@@ -20,6 +20,13 @@ spring:
               filters:
                 - StripPrefix=1
                 - RewritePath=/api/v1/x2k8(?<remaining>/?.*), /api/v1$\{remaining}
+            - id: mascara-ofertas-m3p9
+              uri: ${CATALOGO_URI:http://127.0.0.1:8085}
+              predicates:
+                - Path=/maderas-finas-api/api/v1/m3p9
+              filters:
+                - StripPrefix=1
+                - RewritePath=/api/v1/m3p9, /api/v1/products/offers
             - id: mascara-inventario-v9c3
               uri: ${INVENTARIO_URI:http://127.0.0.1:8086}
               predicates:
@@ -72,6 +79,17 @@ spring:
               uri: ${CATALOGO_URI:http://127.0.0.1:8085}
               predicates:
                 - Path=/maderas-finas-api/docs/x2k8
+              filters:
+                - SetPath=/v3/api-docs
+                - name: ModifyResponseBody
+                  args:
+                    inClass: java.lang.String
+                    outClass: java.lang.String
+                    rewriteFunction: "#{@openApiMaskingFunction}"
+            - id: openapi-ofertas-m3p9
+              uri: ${CATALOGO_URI:http://127.0.0.1:8085}
+              predicates:
+                - Path=/maderas-finas-api/docs/m3p9
               filters:
                 - SetPath=/v3/api-docs
                 - name: ModifyResponseBody
@@ -147,6 +165,8 @@ springdoc:
         url: /maderas-finas-api/docs/q7m4
       - name: "x2k8 · Productos y categorías"
         url: /maderas-finas-api/docs/x2k8
+      - name: "m3p9 · Promociones vigentes"
+        url: /maderas-finas-api/docs/m3p9
       - name: "v9c3 · Existencias"
         url: /maderas-finas-api/docs/v9c3
       - name: "b4n6 · Abastecimiento"

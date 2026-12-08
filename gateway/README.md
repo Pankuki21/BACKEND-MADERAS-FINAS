@@ -6,6 +6,10 @@ El Gateway concentra las rutas públicas de la tienda en el puerto `8080`. El fr
 | --- | --- |
 | `q7m4` | acceso y cuentas |
 | `x2k8` | productos y categorías |
+| `m3p9` | ofertas |
+
+La consulta pública de ofertas usa `GET /maderas-finas-api/api/v1/m3p9`. Su documentación está disponible en `/maderas-finas-api/docs/m3p9`. El Gateway dirige esta solicitud al servicio correspondiente y presenta la documentación bajo la máscara pública.
+
 | `v9c3` | existencias y movimientos |
 | `b4n6` | proveedores y compras |
 | `r5d1` | carrito, ventas y pagos |

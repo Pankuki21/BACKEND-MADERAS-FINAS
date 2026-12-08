@@ -33,6 +33,9 @@ public class Producto {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal precio;
 
+    @Column(precision = 12, scale = 2)
+    private BigDecimal precioAnterior;
+
     @Column(nullable = false)
     private int stock;
 
@@ -56,6 +59,32 @@ public class Producto {
         int stockCritico,
         String imagen
     ) {
+        this(
+            codigo,
+            nombre,
+            categoria,
+            material,
+            tiempo,
+            precio,
+            stock,
+            stockCritico,
+            imagen,
+            null
+        );
+    }
+
+    public Producto(
+        String codigo,
+        String nombre,
+        Categoria categoria,
+        String material,
+        int tiempo,
+        BigDecimal precio,
+        int stock,
+        int stockCritico,
+        String imagen,
+        BigDecimal precioAnterior
+    ) {
         this.codigo = limpiar(codigo);
         this.nombre = limpiar(nombre);
         this.categoria = categoria;
@@ -65,6 +94,7 @@ public class Producto {
         this.stock = stock;
         this.stockCritico = stockCritico;
         this.imagen = limpiar(imagen);
+        this.precioAnterior = precioAnterior;
     }
 
     public Long getId() {
@@ -95,6 +125,10 @@ public class Producto {
         return precio;
     }
 
+    public BigDecimal getPrecioAnterior() {
+        return precioAnterior;
+    }
+
     public int getStock() {
         return stock;
     }
@@ -123,6 +157,7 @@ public class Producto {
         stock = nuevo.stock;
         stockCritico = nuevo.stockCritico;
         imagen = nuevo.imagen;
+        precioAnterior = nuevo.precioAnterior;
     }
 
     private String limpiar(String valor) {

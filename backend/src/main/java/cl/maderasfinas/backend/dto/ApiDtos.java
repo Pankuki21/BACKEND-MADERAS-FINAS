@@ -5,7 +5,6 @@ import java.time.Instant;
 import java.util.List;
 
 import cl.maderasfinas.backend.model.*;
-import cl.maderasfinas.usuarios.model.UserAccount;
 
 public final class ApiDtos {
 
@@ -40,38 +39,6 @@ public final class ApiDtos {
         String comuna,
         String direccion
     ) {}
-
-    public record UserView(
-        Long id,
-        String run,
-        String nombre,
-        String apellidos,
-        String email,
-        String telefono,
-        String region,
-        String comuna,
-        String direccion,
-        String tipo
-    ) {
-        public static UserView from(UserAccount u) {
-            return new UserView(
-                u.getId(),
-                u.getRun(),
-                u.getNombre(),
-                u.getApellidos(),
-                u.getEmail(),
-                u.getTelefono(),
-                u.getRegion(),
-                u.getComuna(),
-                u.getDireccion(),
-                switch (u.getRole()) {
-                    case ADMIN -> "Admin";
-                    case VENDEDOR -> "Vendedor";
-                    case CLIENTE -> "Cliente";
-                }
-            );
-        }
-    }
 
     public record OrderItemRequest(
         String codigo,

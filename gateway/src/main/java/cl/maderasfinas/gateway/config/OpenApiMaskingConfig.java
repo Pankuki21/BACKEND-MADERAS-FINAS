@@ -50,6 +50,12 @@ public class OpenApiMaskingConfig {
                         || camino.startsWith("/api/v1/internal/")) {
                         return;
                     }
+                    if ("m3p9".equals(alias)) {
+                        if ("/api/v1/products/offers".equals(camino)) {
+                            rutasPublicas.set("/", entrada.getValue());
+                        }
+                        return;
+                    }
                     String publico = camino.startsWith("/api/v1/")
                         ? camino.substring("/api/v1".length())
                         : camino;

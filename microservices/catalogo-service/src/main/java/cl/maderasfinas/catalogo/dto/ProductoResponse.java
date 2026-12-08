@@ -13,7 +13,8 @@ public record ProductoResponse(
     BigDecimal precio,
     int stock,
     int stockCritico,
-    String imagen
+    String imagen,
+    BigDecimal precioAnterior
 ) {
     public static ProductoResponse desde(Producto producto) {
         return new ProductoResponse(
@@ -26,7 +27,8 @@ public record ProductoResponse(
             producto.getPrecio(),
             producto.getStock(),
             producto.getStockCritico(),
-            producto.getImagen()
+            producto.getImagen(),
+            producto.getPrecioAnterior()
         );
     }
 }

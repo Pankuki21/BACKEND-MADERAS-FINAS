@@ -38,6 +38,21 @@ public class ProductoService {
     }
 
     @Transactional(readOnly = true)
+    public List<Producto> ofertas() {
+        return productos.findAll()
+            .stream()
+            .filter(producto -> producto.getStock() > 0)
+            .filter(producto -> producto.getPrecioAnterior() != null)
+            .filter(producto ->
+                producto.getPrecioAnterior().compareTo(producto.getPrecio()) > 0
+            )
+            .sorted((a, b) ->
+                a.getNombre().compareToIgnoreCase(b.getNombre())
+            )
+            .toList();
+    }
+
+    @Transactional(readOnly = true)
     public Producto byCode(String codigo) {
         return productos.findByCodigoIgnoreCase(limpiar(codigo))
             .orElseThrow(() -> new ResponseStatusException(
@@ -49,6 +64,7 @@ public class ProductoService {
     @Transactional
     public Producto create(ProductoRequest request) {
         String codigo = limpiar(request.codigo());
+        validarPrecioAnterior(request.precioAnterior(), request.precio());
 
         if (productos.findByCodigoIgnoreCase(codigo).isPresent()) {
             throw new ResponseStatusException(
@@ -67,7 +83,8 @@ public class ProductoService {
             request.precio(),
             request.stock(),
             request.stockCritico(),
-            limpiar(request.imagen())
+            limpiar(request.imagen()),
+            request.precioAnterior()
         );
 
         try {
@@ -84,6 +101,7 @@ public class ProductoService {
     public Producto update(String codigo, ProductoRequest request) {
         Producto existente = byCode(codigo);
         String codigoRequest = limpiar(request.codigo());
+        validarPrecioAnterior(request.precioAnterior(), request.precio());
 
         if (!existente.getCodigo().equalsIgnoreCase(codigoRequest)) {
             throw new ResponseStatusException(
@@ -103,7 +121,8 @@ public class ProductoService {
             request.precio(),
             request.stock(),
             request.stockCritico(),
-            limpiar(request.imagen())
+            limpiar(request.imagen()),
+            request.precioAnterior()
         );
 
         existente.actualizar(cambios, categoria);
@@ -153,6 +172,21 @@ public class ProductoService {
                 HttpStatus.BAD_REQUEST,
                 "La categoría no existe o está inactiva"
             ));
+    }
+
+    private void validarPrecioAnterior(
+        java.math.BigDecimal precioAnterior,
+        java.math.BigDecimal precioActual
+    ) {
+        if (
+            precioAnterior != null
+                && precioAnterior.compareTo(precioActual) <= 0
+        ) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "El precio anterior debe ser mayor que el precio actual"
+            );
+        }
     }
 
     private String limpiar(String valor) {

@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -306,7 +307,7 @@ public class ReturnsService {
             solicitud.comuna().trim(),
             limpiar(solicitud.indicaciones()),
             limpiar(solicitud.transportista()),
-            limpiar(solicitud.codigoSeguimiento())
+            generarCodigoSeguimiento()
         );
 
         servicios.actualizarEstadoVenta(
@@ -339,14 +340,6 @@ public class ReturnsService {
             );
         }
 
-        if ("Anulado".equals(despacho.getEstado())
-            || "Entregado".equals(despacho.getEstado())) {
-            throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "El despacho ya está cerrado"
-            );
-        }
-
         String estadoVenta = switch (estado) {
             case "Preparando" -> "En preparación";
             case "Despachado" -> "Despachado";
@@ -364,10 +357,20 @@ public class ReturnsService {
             token
         );
 
+        String codigoSeguimiento = limpiar(
+            actualizacion.codigoSeguimiento()
+        );
+        if (codigoSeguimiento == null) {
+            codigoSeguimiento = despacho.getCodigoSeguimiento();
+        }
+        if (codigoSeguimiento == null) {
+            codigoSeguimiento = generarCodigoSeguimiento();
+        }
+
         despacho.actualizar(
             estado,
             limpiar(actualizacion.transportista()),
-            limpiar(actualizacion.codigoSeguimiento()),
+            codigoSeguimiento,
             limpiar(actualizacion.observacion())
         );
 
@@ -635,6 +638,14 @@ public class ReturnsService {
 
     private static String limpiar(String valor) {
         return valor == null || valor.isBlank() ? null : valor.trim();
+    }
+
+    private static String generarCodigoSeguimiento() {
+        return "MF-" + UUID.randomUUID()
+            .toString()
+            .replace("-", "")
+            .substring(0, 12)
+            .toUpperCase(Locale.ROOT);
     }
 
     private static void validarClave(String clave) {

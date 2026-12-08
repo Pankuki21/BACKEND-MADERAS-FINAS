@@ -81,7 +81,7 @@ if (Test-Path -LiteralPath $archivoProcesos) {
     Remove-Item -LiteralPath $archivoProcesos -Force
 }
 
-$javaVersion = (& java.exe -version 2>&1 | Select-Object -First 1 | Out-String).Trim()
+$javaVersion = (cmd.exe /d /c "java -version 2>&1" | Select-Object -First 1 | Out-String).Trim()
 Write-Host "Java detectado: $javaVersion"
 Write-Host 'Preparando los servicios y el Gateway...' -ForegroundColor Cyan
 

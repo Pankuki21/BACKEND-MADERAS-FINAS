@@ -18,6 +18,32 @@ public record ProductoRequest(
     BigDecimal precio,
     @NotNull @Min(0) Integer stock,
     @NotNull @Min(0) Integer stockCritico,
-    @NotBlank @Size(max = 200) String imagen
+    @NotBlank @Size(max = 200) String imagen,
+    @DecimalMin("0.0") @Digits(integer = 10, fraction = 2)
+    BigDecimal precioAnterior
 ) {
+    public ProductoRequest(
+        String codigo,
+        String nombre,
+        String categoria,
+        String material,
+        Integer tiempo,
+        BigDecimal precio,
+        Integer stock,
+        Integer stockCritico,
+        String imagen
+    ) {
+        this(
+            codigo,
+            nombre,
+            categoria,
+            material,
+            tiempo,
+            precio,
+            stock,
+            stockCritico,
+            imagen,
+            null
+        );
+    }
 }

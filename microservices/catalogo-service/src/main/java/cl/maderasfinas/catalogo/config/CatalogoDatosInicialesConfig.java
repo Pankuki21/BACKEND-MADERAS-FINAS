@@ -72,7 +72,55 @@ public class CatalogoDatosInicialesConfig {
                     )
                 ));
             }
+
+            crearOfertaSiNoExiste(
+                productos, "PR007", "Cómoda de roble de seis cajones",
+                muebles, "Madera de roble", 10,
+                new BigDecimal("299990"), new BigDecimal("359990"),
+                7, 2, "comoda-roble-6-cajones.jpg"
+            );
+            crearOfertaSiNoExiste(
+                productos, "PR008", "Centro de entretenimiento de roble",
+                muebles, "Madera de roble", 12,
+                new BigDecimal("249990"), new BigDecimal("299990"),
+                6, 2, "centro-entretenimiento-roble.jpg"
+            );
+            crearOfertaSiNoExiste(
+                productos, "PR009", "Biblioteca modular de nogal",
+                oficina, "Madera de nogal", 9,
+                new BigDecimal("279990"), new BigDecimal("329990"),
+                9, 2, "biblioteca-modular-nogal.jpg"
+            );
         };
+    }
+
+    private void crearOfertaSiNoExiste(
+        ProductoRepository productos,
+        String codigo,
+        String nombre,
+        Categoria categoria,
+        String material,
+        int tiempo,
+        BigDecimal precio,
+        BigDecimal precioAnterior,
+        int stock,
+        int stockCritico,
+        String imagen
+    ) {
+        if (productos.findByCodigoIgnoreCase(codigo).isEmpty()) {
+            productos.saveAndFlush(new Producto(
+                codigo,
+                nombre,
+                categoria,
+                material,
+                tiempo,
+                precio,
+                stock,
+                stockCritico,
+                imagen,
+                precioAnterior
+            ));
+        }
     }
 
     private Categoria obtenerOCrearCategoria(
